@@ -23,7 +23,7 @@ def rate(group, request):
     if request.user.is_authenticated:
         rate = "1000/m"
     else:
-        rate = "10/m"
+        rate = "4/m"
     print("Rate:", rate)
     return rate
 

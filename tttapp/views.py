@@ -1,24 +1,22 @@
 # views.py
 
+import logging
+
+import requests
 from django.conf import settings
 from django.shortcuts import redirect, render
-
-from django.contrib import messages
-from django.contrib.auth.decorators import login_required
-
 from django_ratelimit.decorators import ratelimit
 
-from django.views.decorators.http import require_POST
-
-
 # -----------------------------------------
-
+from .lastfm_utils import get_top_tracks
 from .spotify_client import get_spotipy_client
 from .spotify_utils import fetch_top_tracks
 from .user_utils import rate
 
+logger = logging.getLogger(__name__)
 
-@ratelimit(key="user", rate=rate, block=True)
+
+@ratelimit(key="user_or_ip", rate=rate, block=True)
 def top_tracks(request, time_range, name, context):
     request.session["pre_auth_url"] = request.get_full_path()
     print(f"Session pre_auth_url set to: {request.session['pre_auth_url']}")
@@ -60,6 +58,7 @@ def top_tracks(request, time_range, name, context):
             "time_range": time_range,
         },
     )
+
 
 # -----------------------------------------
 
@@ -123,6 +122,7 @@ def top_tracks_long_term(request):
 
 # -----------------------------------------
 
+
 # @login_required
 def home(request):
     welcome = "Welcome to followCrom's Top Track Tracker"
@@ -154,10 +154,8 @@ def home(request):
         request, "home.html", {"welcome": welcome, "lastfm_periods": lastfm_periods}
     )
 
-# -----------------------------------------
 
-import requests
-import logging
+# -----------------------------------------
 
 EXCLUDED_ARTISTS = {"Cher", "Meat Loaf", "Sting", "O'Connor"}
 
@@ -166,7 +164,7 @@ def _top_tracks_for_period(username, api_key, period, limit=10):
     tracks = []
 
     try:
-        data = _get_top_tracks(username, api_key, period=period, limit=limit)
+        data = get_top_tracks(username, api_key, period=period, limit=limit)
         for track in data["toptracks"]["track"]:
             artist_name = track.get("artist", {}).get("name", "")
             if artist_name in EXCLUDED_ARTISTS:
@@ -178,26 +176,8 @@ def _top_tracks_for_period(username, api_key, period, limit=10):
                     "playcount": track.get("playcount", "0"),
                 }
             )
-    except Exception as e:
-        logging.error(f"An error occurred fetching {period} top tracks: {e}")
+    except (requests.RequestException, KeyError, TypeError, AttributeError) as e:
+        # Network/API failure, or a response that isn't shaped as expected
+        logger.error(f"An error occurred fetching {period} top tracks: {e}")
 
     return tracks
-
-
-# -----------------------------------------
-
-LASTFM_BASE_URL = "https://ws.audioscrobbler.com/2.0/"
-
-
-def _lastfm_call(method, api_key, params=None):
-    base_params = {"method": method, "api_key": api_key, "format": "json"}
-    if params:
-        base_params.update(params)
-    response = requests.get(LASTFM_BASE_URL, params=base_params, timeout=10)
-    response.raise_for_status()
-    return response.json()
-
-
-def _get_top_tracks(username, api_key, period="overall", limit=200):
-    return _lastfm_call("user.getTopTracks", api_key, {"user": username, "period": period, "limit": limit})
-

@@ -1,9 +1,7 @@
-
 # -----------------------------------------
 
 from django.contrib import messages
 from django.shortcuts import render
-
 from django_ratelimit.exceptions import Ratelimited
 
 
@@ -19,12 +17,13 @@ def rate_limit_exceeded(request, exception):
 
 # -----------------------------------------
 
+
 # Custom rate function
 def rate(group, request):
     if request.user.is_authenticated:
         rate = "1000/m"
     else:
-        rate = "3/m"
+        rate = "10/m"
     print("Rate:", rate)
     return rate
 

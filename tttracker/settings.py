@@ -1,9 +1,9 @@
 # settings.py
 
-from pathlib import Path
 import os
-from dotenv import load_dotenv
+from pathlib import Path
 
+from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -57,6 +57,9 @@ else:
     # Site is HTTPS-only behind nginx: never send session/CSRF cookies in clear
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    # gunicorn is on a Unix socket (empty REMOTE_ADDR), so django-ratelimit
+    # reads the visitor IP from the header nginx sets in proxy_params
+    RATELIMIT_IP_META_KEY = "HTTP_X_REAL_IP"
     # S3 Static settings
     AWS_ACCESS_KEY_ID = os.environ.get("AWS_ACCESS_KEY_ID")
     AWS_SECRET_ACCESS_KEY = os.environ.get("AWS_SECRET_ACCESS_KEY")
@@ -124,10 +127,9 @@ TEMPLATES = [
 WSGI_APPLICATION = "tttracker.wsgi.application"
 
 
-SESSION_ENGINE = "django.contrib.sessions.backends.db" # Use the database for sessions
+SESSION_ENGINE = "django.contrib.sessions.backends.db"  # Use the database for sessions
 SESSION_COOKIE_AGE = 5000
 SESSION_EXPIRE_AT_BROWSER_CLOSE = False
-
 
 
 DATABASES = {

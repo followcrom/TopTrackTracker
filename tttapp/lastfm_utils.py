@@ -17,15 +17,69 @@ REQUEST_TIMEOUT = 10  # seconds
 # -----------------------------------------
 
 
-def lastfm_call(method, api_key, params=None):
+class LastFMError(requests.RequestException):
+    """A Last.fm API failure, carrying Last.fm's own error code and message.
+
+    Last.fm explains failures in the JSON body (e.g. 10 = invalid API key,
+    26 = suspended key, 29 = rate limit exceeded); the HTTP status alone
+    (often a bare 403) doesn't say why. The message deliberately omits the
+    request URL, which would contain the API key.
+    """
+
+    def __init__(
+        self, method: str, status: int, code: int | None, message: str
+    ) -> None:
+        self.method = method
+        self.status = status
+        self.code = code
+        self.message = message
+        super().__init__(
+            f"Last.fm {method} failed (HTTP {status}): error {code} - {message}"
+        )
+
+
+def lastfm_call(method: str, api_key: str, params: dict | None = None) -> dict:
+    """Call a Last.fm API method and return the decoded JSON.
+
+    Raises LastFMError if Last.fm reports an error (in the body or via a
+    non-2xx status), or requests.RequestException on network failure.
+    """
     base_params = {"method": method, "api_key": api_key, "format": "json"}
     if params:
         base_params.update(params)
     response = requests.get(
         LASTFM_BASE_URL, params=base_params, timeout=REQUEST_TIMEOUT
     )
-    response.raise_for_status()
-    return response.json()
+
+    try:
+        data = response.json()
+    except ValueError:
+        data = None
+
+    # Last.fm can report errors with a 4xx/5xx or, occasionally, a 200
+    if isinstance(data, dict) and "error" in data:
+        raise LastFMError(
+            method, response.status_code, data.get("error"), data.get("message", "")
+        )
+    if not response.ok or not isinstance(data, dict):
+        raise LastFMError(
+            method, response.status_code, None, response.reason or "unexpected response"
+        )
+    return data
+
+
+# -----------------------------------------
+
+
+def get_top_tracks(
+    username: str, api_key: str, period: str = "overall", limit: int = 200
+) -> dict:
+    """Return the raw user.getTopTracks response for a Last.fm user."""
+    return lastfm_call(
+        "user.getTopTracks",
+        api_key,
+        {"user": username, "period": period, "limit": limit},
+    )
 
 
 # -----------------------------------------
